@@ -1,0 +1,133 @@
+
+"use client"
+
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Star, CheckCircle, Clock } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { useAuth } from "@/hooks/use-auth";
+import Image from "next/image";
+import Link from "next/link";
+import { useLanguage } from "@/context/language-context";
+import { translations } from "@/lib/translations";
+import { useQuery } from "@tanstack/react-query";
+
+type UserReview = {
+  id: string;
+  created_at: string;
+  rating: number;
+  comment: string;
+  is_approved: boolean;
+  products: {
+    id: string;
+    name: string;
+    image_url: string;
+  } | null;
+};
+
+const fetchUserReviews = async (userId: string | undefined): Promise<UserReview[]> => {
+    if (!userId) {
+        return [];
+    };
+
+    const { data, error } = await supabase
+        .from('reviews')
+        .select(`
+            id,
+            created_at,
+            rating,
+            comment,
+            is_approved,
+            products ( id, name, image_url )
+        `)
+        .eq('user_id', userId)
+        .order('created_at', { ascending: false });
+    
+    if (error) throw error;
+    return data as UserReview[];
+};
+
+export function RatingsTab() {
+  const { toast } = useToast();
+  const { user } = useAuth();
+  const { language } = useLanguage();
+  const t = translations[language].profile.ratings;
+
+  const { data: reviews, isLoading, isError } = useQuery<UserReview[]>({
+    queryKey: ['userReviews', user?.id],
+    queryFn: () => fetchUserReviews(user?.id),
+    enabled: !!user,
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center items-center py-20">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+        <div className="text-center py-10 text-destructive">
+            <p>{t.loadError}</p>
+        </div>
+    )
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t.title}</CardTitle>
+        <CardDescription>{t.description}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        {reviews && reviews.length > 0 ? (
+            <div className="space-y-6">
+                {reviews.map((review) => (
+                    <div key={review.id} className="flex flex-col sm:flex-row gap-4 border-b pb-6 last:border-b-0">
+                       {review.products && (
+                         <Link href={`/product/${review.products.id}`} className="flex-shrink-0">
+                            <div className="relative h-24 w-24 overflow-hidden rounded-md">
+                                <Image src={review.products.image_url || ''} alt={review.products.name} fill className="object-cover" />
+                            </div>
+                        </Link>
+                       )}
+                       <div className="flex-grow">
+                            <div className="flex items-start justify-between">
+                                 <div>
+                                    <Link href={`/product/${review.products?.id}`} className="font-semibold hover:underline">
+                                        {review.products?.name || 'Unknown Product'}
+                                    </Link>
+                                     <div className="flex items-center gap-1 mt-1">
+                                        {[...Array(5)].map((_, i) => (
+                                            <Star key={i} className={`w-4 h-4 ${i < review.rating ? 'text-yellow-400' : 'text-gray-400'}`} fill="currentColor" />
+                                        ))}
+                                    </div>
+                                </div>
+                                <Badge variant={review.is_approved ? "default" : "secondary"}>
+                                    {review.is_approved ? 
+                                        <><CheckCircle className="mr-1.5 h-3 w-3 text-green-400" />{t.approved}</> :
+                                        <><Clock className="mr-1.5 h-3 w-3" />{t.pending}</>
+                                    }
+                                </Badge>
+                            </div>
+                            <p className="text-sm text-muted-foreground mt-2">{review.comment}</p>
+                       </div>
+                    </div>
+                ))}
+            </div>
+        ) : (
+             <p className="text-muted-foreground text-center py-10">{t.noRatings}</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

@@ -1,0 +1,251 @@
+
+"use client"
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import { PlusCircle, MoreHorizontal, Loader2, Trash2, Edit } from "lucide-react";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuTrigger,
+  } from "@/components/ui/dropdown-menu"
+import { Badge } from "@/components/ui/badge";
+import { supabase } from "@/lib/supabase";
+import { ProductDialog } from "@/components/admin/product-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { useToast } from "@/hooks/use-toast";
+import { cn } from "@/lib/utils";
+import { useLanguage } from "@/context/language-context";
+import { translations } from "@/lib/translations";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Product } from "@/lib/types";
+
+const fetchProducts = async (): Promise<Product[]> => {
+    const { data, error } = await supabase.from('products').select('*').order('created_at', { ascending: false });
+    if (error) {
+      throw new Error(error.message);
+    }
+    return data as Product[];
+}
+
+export function ProductsTab() {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const { toast } = useToast();
+  const { language } = useLanguage();
+  const t = translations[language].admin.productsTab;
+  const queryClient = useQueryClient();
+  
+  const { data: products, isLoading, isError } = useQuery<Product[]>({
+    queryKey: ['products'],
+    queryFn: fetchProducts
+  });
+
+  const handleAddProduct = () => {
+    setSelectedProduct(null);
+    setIsDialogOpen(true);
+  };
+
+  const handleEditProduct = (product: Product) => {
+    setSelectedProduct(product);
+    setIsDialogOpen(true);
+  };
+
+  const handleDeleteProduct = async (productId: string) => {
+    const { error } = await supabase.from('products').delete().match({ id: productId });
+    if(error) {
+      toast({
+        variant: "destructive",
+        title: t.deleteError,
+        description: error.message,
+      });
+    } else {
+      toast({
+        title: t.deleteSuccess,
+        description: t.deleteSuccessDesc,
+      });
+      queryClient.invalidateQueries({ queryKey: ['products'] });
+    }
+  }
+
+  const handleDialogSave = () => {
+    setIsDialogOpen(false);
+    queryClient.invalidateQueries({ queryKey: ['products'] });
+  }
+
+
+  return (
+    <>
+    <ProductDialog 
+        isOpen={isDialogOpen} 
+        setIsOpen={setIsDialogOpen} 
+        product={selectedProduct}
+        onSave={handleDialogSave}
+    />
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-4">
+            <div>
+                <CardTitle>{t.title}</CardTitle>
+                <CardDescription>{t.description}</CardDescription>
+            </div>
+            <Button onClick={handleAddProduct} className="hidden sm:inline-flex">
+                <PlusCircle className="mr-2 h-4 w-4" />
+                {t.addProduct}
+            </Button>
+            <div className="sm:hidden">
+                 <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon">
+                            <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                         <DropdownMenuItem onClick={handleAddProduct}>
+                            <PlusCircle className="mr-2 h-4 w-4" />
+                            <span>{t.addProduct}</span>
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </div>
+        </div>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t.table.name}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t.table.status}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t.table.stock}</TableHead>
+                <TableHead>{t.table.price}</TableHead>
+                <TableHead className="hidden md:table-cell">{t.table.category}</TableHead>
+                <TableHead>
+                  <span className="sr-only">{t.table.actions}</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {isLoading ? (
+                <TableRow>
+                    <TableCell colSpan={6} className="text-center py-10">
+                        <Loader2 className="mx-auto h-8 w-8 animate-spin text-primary" />
+                        <p className="mt-2 text-muted-foreground">{t.loading}</p>
+                    </TableCell>
+                </TableRow>
+              ) : isError ? (
+                 <TableRow>
+                    <TableCell colSpan={6} className="text-center py-10">
+                        <p className="text-destructive">{t.loadError}</p>
+                    </TableCell>
+                </TableRow>
+              ) : products && products.length > 0 ? (
+                products.map((product) => (
+                  <TableRow key={product.id}>
+                    <TableCell className="font-medium">
+                        <div className="whitespace-pre-wrap">{product.name}</div>
+                        <div className="sm:hidden mt-2 flex flex-col gap-2 text-xs">
+                             <div>
+                                <Badge variant={product.is_active ? "default" : "secondary"} className={cn("w-fit", product.is_active ? "bg-green-600" : "bg-gray-500")}>
+                                    {product.is_active ? t.on : t.off}
+                                </Badge>
+                            </div>
+                            <div>
+                                <Badge variant={product.stock_status === 'In Stock' ? "outline" : "destructive"} className="w-fit">
+                                    {product.stock_status === 'In Stock' ? t.inStock : t.outOfStock}
+                                </Badge>
+                            </div>
+                        </div>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                        <Badge variant={product.is_active ? "default" : "secondary"} className={cn(product.is_active ? "bg-green-600" : "bg-gray-500")}>
+                            {product.is_active ? t.on : t.off}
+                        </Badge>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                        <Badge variant={product.stock_status === 'In Stock' ? "outline" : "destructive"}>
+                           {product.stock_status === 'In Stock' ? t.inStock : t.outOfStock}
+                        </Badge>
+                    </TableCell>
+                    <TableCell>${product.price.toFixed(2)}</TableCell>
+                    <TableCell className="hidden md:table-cell">
+                        {product.category && <Badge variant="secondary">{product.category}</Badge>}
+                    </TableCell>
+                    <TableCell>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button aria-haspopup="true" size="icon" variant="ghost">
+                            <MoreHorizontal className="h-4 w-4" />
+                            <span className="sr-only">Toggle menu</span>
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuLabel>{t.table.actions}</DropdownMenuLabel>
+                          <DropdownMenuItem onClick={() => handleEditProduct(product)}>
+                            <Edit className="mr-2 h-4 w-4" />
+                            {t.edit}
+                          </DropdownMenuItem>
+                          <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                    <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="text-destructive">
+                                      <Trash2 className="mr-2 h-4 w-4" />
+                                      {t.delete}
+                                    </DropdownMenuItem>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                    <AlertDialogTitle>{t.confirm.title}</AlertDialogTitle>
+                                    <AlertDialogDescription>{t.confirm.description}</AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                    <AlertDialogCancel>{t.confirm.cancel}</AlertDialogCancel>
+                                    <AlertDialogAction onClick={() => handleDeleteProduct(product.id!)}>{t.confirm.continue}</AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                    <TableCell colSpan={6} className="text-center py-10">
+                        <p className="text-muted-foreground">{t.noProducts}</p>
+                    </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </CardContent>
+    </Card>
+    </>
+  );
+}
