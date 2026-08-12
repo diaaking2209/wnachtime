@@ -1,27 +1,34 @@
+"use client";
 
-"use client"
-
-import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect } from "react";
 
 /**
- * This hook is designed to combat the browser's Back-Forward Cache (BFCache).
- * BFCache can cause stale data to be displayed when a user navigates back to a page.
- * This hook listens for the 'pageshow' event and invalidates all TanStack Query
- * queries if the page is being restored from the BFCache, ensuring fresh data is fetched.
+ * Invalidates all queries when the page is restored from BFCache
+ * OR when the tab becomes visible again.
  */
 export function useForceRefetchOnPageshow() {
-  const queryClient = useQueryClient()
+  const queryClient = useQueryClient();
 
   useEffect(() => {
-    const handler = (event: PageTransitionEvent) => {
-      // The `persisted` property is true if the page is being restored from BFCache.
+    const handlePageShow = (event: PageTransitionEvent) => {
       if (event.persisted) {
         queryClient.invalidateQueries();
       }
     };
 
-    window.addEventListener('pageshow', handler);
-    return () => window.removeEventListener('pageshow', handler);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        queryClient.invalidateQueries();
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [queryClient]);
 }

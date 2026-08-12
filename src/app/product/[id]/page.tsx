@@ -133,7 +133,7 @@ export default function ProductPage() {
   }
   
   if (isError || !productData) {
-    return notFound();
+    return <div className="flex h-[60vh] items-center justify-center text-destructive">Product not found.</div>;
   }
 
   const { product, reviews, relatedProducts } = productData;
